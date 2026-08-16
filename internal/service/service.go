@@ -161,6 +161,9 @@ func (s *Service) ReturnFilter(borrowID string) (domain.BorrowRecord, error) {
 		return domain.BorrowRecord{}, fmt.Errorf("借用记录 %s 已归还", borrowID)
 	}
 	now := s.clock.Now()
+	if now.Before(borrow.BorrowedAt) {
+		return domain.BorrowRecord{}, fmt.Errorf("归还时间不能早于领用时间")
+	}
 	return s.store.CompleteBorrow(borrowID, now)
 }
 
