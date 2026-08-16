@@ -74,14 +74,6 @@ func (s *Service) CreateReservation(filterID, observer string, start, end time.T
 		return domain.Reservation{}, fmt.Errorf("观测者不能为空")
 	}
 
-	// 检查与现有 active 预约的时间重叠
-	activeReservations := s.store.ListActiveReservationsForFilter(filterID)
-	for _, r := range activeReservations {
-		if timeOverlap(start, end, r.StartTime, r.EndTime) {
-			return domain.Reservation{}, fmt.Errorf("滤光片 %s 在 %s 至 %s 已被预约，时间段重叠", filterID, r.StartTime.Format(time.RFC3339), r.EndTime.Format(time.RFC3339))
-		}
-	}
-
 	// 检查是否有未归还的借用记录（如果滤光片当前被借用，则不能在其借用期间创建预约）
 	// 简化：假设借用持续到未来，所以只要存在未归还借用即拒绝预约。
 	activeBorrows := s.store.ListActiveBorrowsForFilter(filterID)
