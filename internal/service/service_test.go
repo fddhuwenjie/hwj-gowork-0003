@@ -110,6 +110,58 @@ func TestCancelReservationReleasesSlot(t *testing.T) {
 	}
 }
 
+// TestCancelReservationFirstRepeatAndRebook 覆盖取消预约的三个核心行为：
+// 1. 首次取消成功，返回状态为 cancelled 的预约；
+// 2. 重复取消因状态已持久化而返回错误（修复前因状态未写回，重复取消会一直成功）；
+// 3. 取消后占用时段被释放，相同时间段可重新预约成功。
+func TestCancelReservationFirstRepeatAndRebook(t *testing.T) {
+	now := time.Date(2025, 1, 1, 12, 0, 0, 0, time.UTC)
+	svc, _ := setupService(now)
+
+	filterID, err := createTestFilter(svc, "滤光片CR", "V")
+	if err != nil {
+		t.Fatalf("创建滤光片失败: %v", err)
+	}
+
+	start := now.Add(1 * time.Hour)
+	end := now.Add(3 * time.Hour)
+	resv, err := svc.CreateReservation(filterID, "obs1", start, end)
+	if err != nil {
+		t.Fatalf("创建预约失败: %v", err)
+	}
+
+	// 1. 首次取消成功，且返回的预约状态应为 cancelled。
+	cancelled, err := svc.CancelReservation(resv.ID)
+	if err != nil {
+		t.Fatalf("首次取消失败: %v", err)
+	}
+	if cancelled.Status != "cancelled" {
+		t.Fatalf("期望取消后状态为 cancelled，实际 %s", cancelled.Status)
+	}
+	// 持久化校验：重新读取应看到 cancelled 状态。
+	got, ok := svc.store.GetReservation(resv.ID)
+	if !ok {
+		t.Fatalf("取消后读取预约失败")
+	}
+	if got.Status != "cancelled" {
+		t.Fatalf("期望持久化状态为 cancelled，实际 %s", got.Status)
+	}
+
+	// 2. 重复取消应返回错误（状态已持久化为 cancelled）。
+	if _, err := svc.CancelReservation(resv.ID); err == nil {
+		t.Fatal("期望重复取消返回错误，但成功")
+	}
+
+	// 3. 取消后相同时间段可重新预约成功。
+	resv2, err := svc.CreateReservation(filterID, "obs2", start, end)
+	if err != nil {
+		t.Fatalf("取消后重新预约失败: %v", err)
+	}
+	if resv2.Status != "active" {
+		t.Fatalf("期望重新预约状态为 active，实际 %s", resv2.Status)
+	}
+}
+
 func TestNormalBorrowAndReturn(t *testing.T) {
 	now := time.Date(2025, 1, 1, 12, 0, 0, 0, time.UTC)
 	svc, clk := setupService(now)
