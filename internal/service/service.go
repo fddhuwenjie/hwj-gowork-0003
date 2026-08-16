@@ -132,12 +132,12 @@ func (s *Service) BorrowFilter(filterID, observer string) (domain.BorrowRecord, 
 		return domain.BorrowRecord{}, fmt.Errorf("滤光片 %s 已被借用，尚未归还", filterID)
 	}
 
-	// 当前预约只允许预约人领用，其他人仍然被占用规则阻止。
+	// 当前预约只允许预约人本人领用，其他人仍被占用规则阻止。
 	now := s.clock.Now()
 	activeReservations := s.store.ListActiveReservationsForFilter(filterID)
 	for _, r := range activeReservations {
-		if reservationContains(r, now) {
-			return domain.BorrowRecord{}, fmt.Errorf("滤光片 %s 在当前时间有预约，不能领用", filterID)
+		if reservationContains(r, now) && observer != r.Observer {
+			return domain.BorrowRecord{}, fmt.Errorf("滤光片 %s 在当前时间有预约，仅预约人可领用", filterID)
 		}
 	}
 

@@ -197,6 +197,51 @@ func TestReservationOwnerCanBorrowAtStartBoundary(t *testing.T) {
 	}
 }
 
+func TestReservationOwnerCanBorrowMidWindow(t *testing.T) {
+	now := time.Date(2025, 1, 1, 12, 0, 0, 0, time.UTC)
+	svc, clk := setupService(now)
+	filterID, err := createTestFilter(svc, "滤光片J", "V")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RecordCalibration(filterID, "pass", now.Add(3*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateReservation(filterID, "owner", now.Add(time.Hour), now.Add(3*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+
+	// 推进到预约窗口中间：预约人可领用，其他人仍被阻止
+	clk.now = now.Add(2 * time.Hour)
+	if _, err := svc.BorrowFilter(filterID, "other"); err == nil {
+		t.Fatal("expected a non-owner to be blocked mid-reservation")
+	}
+	if _, err := svc.BorrowFilter(filterID, "owner"); err != nil {
+		t.Fatalf("reservation owner should be able to borrow mid-window: %v", err)
+	}
+}
+
+func TestAnyoneCanBorrowAfterReservationWindowEnds(t *testing.T) {
+	now := time.Date(2025, 1, 1, 12, 0, 0, 0, time.UTC)
+	svc, clk := setupService(now)
+	filterID, err := createTestFilter(svc, "滤光片K", "B")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RecordCalibration(filterID, "pass", now.Add(5*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateReservation(filterID, "owner", now.Add(time.Hour), now.Add(2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+
+	// 推进到预约窗口结束后：预约不再覆盖当前时间，非预约人也可领用
+	clk.now = now.Add(3 * time.Hour)
+	if _, err := svc.BorrowFilter(filterID, "other"); err != nil {
+		t.Fatalf("non-owner should be able to borrow after reservation window ends: %v", err)
+	}
+}
+
 func TestCalibrationValidityMustFollowCalibrationTime(t *testing.T) {
 	now := time.Date(2025, 1, 1, 12, 0, 0, 0, time.UTC)
 	svc, _ := setupService(now)
