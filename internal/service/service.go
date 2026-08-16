@@ -122,7 +122,7 @@ func (s *Service) BorrowFilter(filterID, observer string) (domain.BorrowRecord, 
 
 	// 校准有效性检查
 	latestCal, ok := s.store.GetLatestCalibration(filterID)
-	if !ok || latestCal.Result != "pass" {
+	if !ok || latestCal.Result != "pass" || !latestCal.ValidUntil.After(s.clock.Now()) {
 		return domain.BorrowRecord{}, fmt.Errorf("滤光片 %s 校准不合格或已过期，不能领用", filterID)
 	}
 
