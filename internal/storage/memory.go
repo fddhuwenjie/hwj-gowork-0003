@@ -127,7 +127,6 @@ func (s *MemoryStore) CancelReservation(id string) (domain.Reservation, error) {
 		return domain.Reservation{}, fmt.Errorf("预约 %s 已取消", id)
 	}
 	r.Status = "cancelled"
-	s.reservations[id] = r
 	return r, nil
 }
 
