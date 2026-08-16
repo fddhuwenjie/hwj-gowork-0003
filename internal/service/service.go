@@ -136,7 +136,7 @@ func (s *Service) BorrowFilter(filterID, observer string) (domain.BorrowRecord, 
 	now := s.clock.Now()
 	activeReservations := s.store.ListActiveReservationsForFilter(filterID)
 	for _, r := range activeReservations {
-		if reservationContains(r, now) {
+		if reservationContains(r, now) && r.Observer != observer {
 			return domain.BorrowRecord{}, fmt.Errorf("滤光片 %s 在当前时间有预约，不能领用", filterID)
 		}
 	}
