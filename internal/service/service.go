@@ -120,9 +120,12 @@ func (s *Service) BorrowFilter(filterID, observer string) (domain.BorrowRecord, 
 		return domain.BorrowRecord{}, fmt.Errorf("观测者不能为空")
 	}
 
-	// 校准有效性检查
+	now := s.clock.Now()
+
+	// 校准有效性检查：必须存在校准记录、结果为 pass，且仍在有效期内。
+	// 即使最近一次校准合格，一旦 ValidUntil 不再晚于当前时间也视为过期，禁止领用。
 	latestCal, ok := s.store.GetLatestCalibration(filterID)
-	if !ok || latestCal.Result != "pass" {
+	if !ok || latestCal.Result != "pass" || !latestCal.ValidUntil.After(now) {
 		return domain.BorrowRecord{}, fmt.Errorf("滤光片 %s 校准不合格或已过期，不能领用", filterID)
 	}
 
@@ -133,7 +136,6 @@ func (s *Service) BorrowFilter(filterID, observer string) (domain.BorrowRecord, 
 	}
 
 	// 当前预约只允许预约人领用，其他人仍然被占用规则阻止。
-	now := s.clock.Now()
 	activeReservations := s.store.ListActiveReservationsForFilter(filterID)
 	for _, r := range activeReservations {
 		if reservationContains(r, now) && r.Observer != observer {

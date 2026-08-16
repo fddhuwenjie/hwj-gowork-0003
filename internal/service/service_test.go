@@ -56,6 +56,60 @@ func TestCalibrationExpiryPreventsBorrow(t *testing.T) {
 	}
 }
 
+// TestBorrowCalibrationGate 覆盖领用门禁对校准状态的三种判断：
+//   - 合格且有效：可以领用
+//   - 校准失败：禁止领用
+//   - 合格但刚过期（ValidUntil 恰好等于当前时间，不再晚于 now）：禁止领用
+func TestBorrowCalibrationGate(t *testing.T) {
+	now := time.Date(2025, 1, 1, 12, 0, 0, 0, time.UTC)
+
+	t.Run("合格且有效可以领用", func(t *testing.T) {
+		svc, _ := setupService(now)
+		filterID, err := createTestFilter(svc, "有效滤光片", "V")
+		if err != nil {
+			t.Fatalf("创建滤光片失败: %v", err)
+		}
+		if _, err := svc.RecordCalibration(filterID, "pass", now.Add(24*time.Hour)); err != nil {
+			t.Fatalf("记录校准失败: %v", err)
+		}
+		if _, err := svc.BorrowFilter(filterID, "observer1"); err != nil {
+			t.Fatalf("合格有效校准应可领用，却失败: %v", err)
+		}
+	})
+
+	t.Run("校准失败禁止领用", func(t *testing.T) {
+		svc, _ := setupService(now)
+		filterID, err := createTestFilter(svc, "失败滤光片", "B")
+		if err != nil {
+			t.Fatalf("创建滤光片失败: %v", err)
+		}
+		if _, err := svc.RecordCalibration(filterID, "fail", now.Add(24*time.Hour)); err != nil {
+			t.Fatalf("记录校准失败: %v", err)
+		}
+		if _, err := svc.BorrowFilter(filterID, "observer1"); err == nil {
+			t.Fatal("校准失败应禁止领用，却领用成功")
+		}
+	})
+
+	t.Run("合格但刚过期禁止领用", func(t *testing.T) {
+		svc, clk := setupService(now)
+		filterID, err := createTestFilter(svc, "刚过期滤光片", "R")
+		if err != nil {
+			t.Fatalf("创建滤光片失败: %v", err)
+		}
+		// 有效期到 now + 1 小时
+		if _, err := svc.RecordCalibration(filterID, "pass", now.Add(1*time.Hour)); err != nil {
+			t.Fatalf("记录校准失败: %v", err)
+		}
+		// 推进时钟到 ValidUntil 恰好等于当前时间：
+		// ValidUntil.After(now) 为 false，按规则视为已过期。
+		clk.now = now.Add(1 * time.Hour)
+		if _, err := svc.BorrowFilter(filterID, "observer1"); err == nil {
+			t.Fatal("刚过期（ValidUntil 等于当前时间）应禁止领用，却领用成功")
+		}
+	})
+}
+
 func TestReservationOverlapConflict(t *testing.T) {
 	now := time.Date(2025, 1, 1, 12, 0, 0, 0, time.UTC)
 	svc, _ := setupService(now)
